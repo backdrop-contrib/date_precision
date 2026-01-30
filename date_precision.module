@@ -13,7 +13,7 @@ function date_precision_field_formatter_info() {
   return array(
     'date_precision_birthday' => array(
       'label' => t('Age / Birthday (Precise)'),
-      'field types' => array('date', 'datestamp', 'datetime', 'timestamp'),
+      'field types' => array('date', 'datestamp', 'datetime'),
       'settings' => array(
         'granularity' => 2,
         'display_type' => 'interval',
