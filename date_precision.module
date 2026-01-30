@@ -1,0 +1,173 @@
+<?php
+
+/**
+ * @file
+ * Provides precise calendar-aware date intervals for Backdrop CMS.
+ * Fixes leap-year drift found in core format_interval().
+ */
+
+/**
+ * Implements hook_field_formatter_info().
+ */
+function date_precision_field_formatter_info() {
+  return array(
+    'date_precision_birthday' => array(
+      'label' => t('Age / Birthday (Precise)'),
+      'field types' => array('date', 'datestamp', 'datetime', 'timestamp'),
+      'settings' => array(
+        'granularity' => 2,
+        'display_type' => 'interval',
+      ),
+    ),
+  );
+}
+
+/**
+ * Implements hook_field_formatter_settings_form().
+ */
+function date_precision_field_formatter_settings_form($field, $instance, $view_mode, $form, &$form_state) {
+  $display = $instance['display'][$view_mode];
+  $settings = $display['settings'];
+
+  $element['granularity'] = array(
+    '#type' => 'select',
+    '#title' => t('Granularity'),
+    '#description' => t('How many units to display (e.g., 2 units = 81 years 4 months).'),
+    '#default_value' => $settings['granularity'],
+    '#options' => drupal_map_assoc(range(1, 7)),
+  );
+
+  $element['display_type'] = array(
+    '#type' => 'select',
+    '#title' => t('Display style'),
+    '#default_value' => $settings['display_type'],
+    '#options' => array(
+      'interval' => t('Time interval (e.g. 81 years)'),
+      'ago' => t('Time ago (with "ago" appended)'),
+      'hence' => t('Time hence (with "hence" appended)'),
+      'span' => t('Time span (with "ago/hence" appended)'),
+    ),
+  );
+
+  return $element;
+}
+
+/**
+ * Implements hook_field_formatter_settings_summary().
+ */
+function date_precision_field_formatter_settings_summary($field, $instance, $view_mode) {
+  $display = $instance['display'][$view_mode];
+  $settings = $display['settings'];
+
+  $types = array(
+    'interval' => t('Interval'),
+    'ago' => t('Time ago'),
+    'hence' => t('Time hence'),
+    'span' => t('Time span'),
+  );
+
+  $summary = t('Precision: @count units', array('@count' => $settings['granularity']));
+  $summary .= '<br />' . t('Style: @style', array('@style' => $types[$settings['display_type']]));
+
+  return $summary;
+}
+
+/**
+ * Implements hook_field_formatter_view().
+ */
+function date_precision_field_formatter_view($entity_type, $entity, $field, $instance, $langcode, $items, $display) {
+  $element = array();
+  $settings = $display['settings'];
+
+  foreach ($items as $delta => $item) {
+    $value = is_array($item) ? $item['value'] : $item;
+
+    if (empty($value)) {
+      continue;
+    }
+
+    // Convert to Unix timestamp regardless of input type.
+    $timestamp = is_numeric($value) ? (int) $value : strtotime($value);
+
+    if ($timestamp) {
+      $interval_str = date_precision_format_interval($timestamp, $settings['granularity'], $langcode);
+      $is_past = ($timestamp < time());
+
+      switch ($settings['display_type']) {
+        case 'ago':
+          $output = t('@time ago', array('@time' => $interval_str));
+          break;
+        case 'hence':
+          $output = t('@time hence', array('@time' => $interval_str));
+          break;
+        case 'span':
+          $output = $is_past ? t('@time ago', array('@time' => $interval_str)) : t('@time hence', array('@time' => $interval_str));
+          break;
+        default:
+          $output = $interval_str;
+          break;
+      }
+
+      $element[$delta] = array(
+        '#markup' => $output,
+      );
+    }
+  }
+
+  return $element;
+}
+
+/**
+ * Precise interval calculation using PHP DateTime.
+ * * This logic is intended for a potential core replacement of format_interval().
+ * It correctly handles leap years and variable month lengths by using
+ * calendar-aware math instead of fixed second counts.
+ */
+function date_precision_format_interval($timestamp, $granularity = 2, $langcode = NULL) {
+  try {
+    $now = new DateTime();
+    $then = new DateTime();
+    $then->setTimestamp($timestamp);
+
+    // PHP DateTime::diff handles leap years (like 1944) correctly.
+    $interval = $then->diff($now);
+  } catch (Exception $e) {
+    return t('Invalid date');
+  }
+
+  // DateInterval->d is days in the current month. We split this into weeks/days.
+  $weeks = floor($interval->d / 7);
+  $days = $interval->d % 7;
+
+  $units = array(
+    'y' => array('label' => '1 year|@count years', 'val' => $interval->y),
+    'm' => array('label' => '1 month|@count months', 'val' => $interval->m),
+    'w' => array('label' => '1 week|@count weeks', 'val' => $weeks),
+    'd' => array('label' => '1 day|@count days', 'val' => $days),
+    'h' => array('label' => '1 hour|@count hours', 'val' => $interval->h),
+    'i' => array('label' => '1 min|@count min', 'val' => $interval->i),
+    's' => array('label' => '1 sec|@count sec', 'val' => $interval->s),
+  );
+
+  $output = '';
+  $started = FALSE;
+
+  foreach ($units as $key => $unit) {
+    $value = (int) $unit['val'];
+
+    // Once we find the first non-zero unit, we "start" and include 0s
+    // to fill the requested granularity (e.g., 81 years 0 months).
+    if ($value > 0 || $started) {
+      $started = TRUE;
+      $parts = explode('|', $unit['label']);
+      $output .= ($output ? ' ' : '') . format_plural($value, $parts[0], $parts[1], array(), array('langcode' => $langcode));
+      $granularity--;
+    }
+
+    if ($granularity <= 0) {
+      break;
+    }
+  }
+
+  return $output ? $output : t('0 sec', array(), array('langcode' => $langcode));
+}

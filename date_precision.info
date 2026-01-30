@@ -1,0 +1,5 @@
+name = Date Precision
+description = Provides precise calendar-aware date intervals (leap-year accurate) for birthdays and time-ago displays.
+backdrop = 1.x
+type = module
+package = Fields
