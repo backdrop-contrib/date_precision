@@ -49,7 +49,7 @@ Bugs and Feature requests should be reported in the Issue Queue: https://github.
 
 ## Current Maintainer(s):
 - Steve Moorhouse (albanycomputers) (https://github.com/albanycomputers)
-- Seeking additional maintainers and contributors.
+- Additional maintainers and contributors welcomed.
 
 ## Credits:
 - Steve Moorhouse - Zulip (DrAlbany)
